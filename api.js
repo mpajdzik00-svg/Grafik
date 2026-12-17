@@ -1,6 +1,6 @@
 // Połączenie z zapleczem (Google Apps Script).
 // WKLEJ TUTAJ adres aplikacji internetowej z Apps Script (Wdróż → Zarządzaj wdrożeniami → Adres URL):
-const API_URL = 'WKLEJ_ADRES_APLIKACJI_APPS_SCRIPT';
+const API_URL = 'https://script.google.com/macros/s/AKfycbwoAP53Vlqn2NxLM_wNtcxwN675Md-gblmWLX28GUs9Xwmg62IOsPofm2CQWSTTryDiSQ/exec';
 
 const Api = {
   skonfigurowane() {
