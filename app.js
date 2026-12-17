@@ -1,5 +1,5 @@
 'use strict';
-/* Grafik I zmiany – strona aplikacji (etap 1). Dane przychodzą z Apps Script przez api.js. */
+/* Grafik I zmiany – strona aplikacji (etap 2). Dane przychodzą z Apps Script przez api.js, PDF z SECS czyta secs.js. */
 
 const KODY = {
   S: ['S', 'Służba', 'służba'],
@@ -16,10 +16,14 @@ const KODY = {
   KRW: ['Krew', 'Krew (krwiodawstwo)', 'krwiodaw.'],
   DL: ['DL', 'Delegacja', 'deleg.'],
   IN: ['IN', 'Inne', 'inne'],
+  N8: ['8?', 'Niepełna służba 8 h (SECS) – do ustalenia', 'do ustal.'],
+  NS: ['S+', 'Cała służba zamiast 8 h (+16 h)', '+16 h'],
+  NU: ['U8', 'Urlop 8 h zamiast niepełnej służby', 'urlop 8 h'],
   W: ['W', 'Wolne', 'wolne']
 };
+const PULE_UI = [['UW', 'Wypoczynkowy'], ['UD', 'Dodatkowy'], ['UZ', 'Zaległy'], ['UO', 'Okolicznościowy']];
 const KODY_ZATW = ['CW', 'WS', 'UW', 'UD', 'UZ', 'OD', 'UO', 'KRW', 'IN'];
-const KODY_ADMIN = ['S', 'CW', 'WS', 'UW', 'UD', 'UZ', 'OD', 'UO', 'L4S', 'L4', 'SZK', 'KRW', 'DL', 'IN'];
+const KODY_ADMIN = ['S', 'CW', 'WS', 'UW', 'UD', 'UZ', 'OD', 'UO', 'L4S', 'L4', 'SZK', 'KRW', 'DL', 'IN', 'N8', 'NS', 'NU'];
 const RODZAJE = [['UW', 'Urlop wypoczynkowy'], ['UD', 'Urlop dodatkowy'], ['UZ', 'Urlop zaległy'], ['OD', 'Odbiór nadgodzin'], ['IN', 'Inne']];
 const PRIORYTETY = { 1: 'Chcę wolne', 2: 'Ważna data', 3: 'Wesele / impreza' };
 const NAZWY_FUNKCJI = { DZ: 'Dowódca zmiany', ZDZ: 'Zastępca dowódcy zmiany', 'Dowódca': 'Dowódca', Centralista: 'Centralista', Ratownik: 'Ratownik', Kierowca: 'Kierowca' };
@@ -107,7 +111,7 @@ async function wywolaj(akcja, dane, opcje) {
     if (!r.ok && r.kod === 'auth' && akcja !== 'login') wyloguj(r.error);
     return r;
   } catch (e) {
-    return { ok: false, siec: true, error: 'Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.' };
+    return { ok: false, siec: true, error: 'Brak połączenia z serwerem. Sprawdź internet. Jeśli działa, sprawdź wdrożenie Apps Script: adres /exec w api.js i dostęp „Każdy”.' };
   } finally {
     wToku--;
     if (!wToku) $('#pasek').className = '';
@@ -298,8 +302,11 @@ function rysujGrafik() {
       const brak = ob.braki.some(b => b.indexOf(s[2]) === 0 || (s[1] === 'dowodcy' && b.indexOf('brak DZ') === 0));
       let txt = ob[s[1]];
       if (s[1] === 'ratownicy' && ob.ratownicyRazem > ob.ratownicy) txt = ob.ratownicy + '+' + (ob.ratownicyRazem - ob.ratownicy);
-      const tyt = i === 0 && ob.braki.length ? 'Braki: ' + ob.braki.join(', ') : (s[1] === 'ratownicy' ? 'Ratownicy + nadwyżka dowódców i kierowców' : '');
-      h += `<td class="${brak ? 'brak' : ''}" title="${esc(tyt)}">${txt}</td>`;
+      if (i === 0 && ob.doUstalenia) txt += '+' + ob.doUstalenia + '?';
+      let tyt = i === 0 && ob.braki.length ? 'Braki: ' + ob.braki.join(', ') : (s[1] === 'ratownicy' ? 'Ratownicy + nadwyżka dowódców i kierowców' : '');
+      if (i === 0 && ob.doUstalenia) tyt += (tyt ? '. ' : '') + ob.doUstalenia + ' niepełnych służb do ustalenia' + (ob.okGdyPrzyjda ? ' – jeśli przyjdą, obsada będzie pełna' : '');
+      const kl = brak ? (ob.okGdyPrzyjda ? 'niepewne' : 'brak') : '';
+      h += `<td class="${kl}" title="${esc(tyt)}">${txt}</td>`;
     });
     h += '</tr>';
   });
@@ -315,6 +322,9 @@ function rysujGrafik() {
       <span><span class="pr k-KRW">Krew</span>krwiodawstwo</span>
       <span><span class="pr p-1">1</span><span class="pr p-2">2</span><span class="pr p-3">3</span>wniosek i jego ważność</span>
       <span><span class="pr p-U">U?</span>wniosek o urlop</span>
+      <span><span class="pr k-N8">8?</span>niepełna służba 8 h</span>
+      <span><span class="pr k-NS">S+</span>cała służba (+16 h)</span>
+      <span><span class="pr k-NU">U8</span>urlop 8 h</span>
       <span><b>!</b> spóźniony</span>
     </div>`;
   el.innerHTML = h;
@@ -331,10 +341,10 @@ function komorka(o, x, c, admin) {
   let kl = 'k k-' + c.k;
   let tekst = (KODY[c.k] || [c.k])[0];
   let tytul = nazwaKodu(c.k);
-  if (c.p !== undefined && c.p !== null && c.k === 'S') {
+  if (c.p !== undefined && c.p !== null && (c.k === 'S' || c.k === 'N8')) {
     kl += ' p-' + c.p;
-    tekst = c.p === 'U' ? 'U?' : String(c.p);
-    tytul = c.p === 'U' ? 'Wniosek o urlop' : 'Wniosek: ' + PRIORYTETY[c.p];
+    tekst = c.p === 'U' ? 'U?' : (c.p === 'N' ? '8?' : String(c.p));
+    tytul = c.p === 'U' ? 'Wniosek o urlop' : (c.p === 'N' ? 'Wniosek: ' + nazwaKodu(c.rodz || '') : 'Wniosek: ' + PRIORYTETY[c.p]);
     if (c.kom) tytul += ' – ' + c.kom;
   }
   if (c.n) tytul += ' – ' + c.n;
@@ -348,6 +358,10 @@ function klikKomorki(oid, x) {
   if (d.admin) return oknoAdmina(o, x, c);
   if (!o.ja) return;
   if (c.wid) return oknoMojegoWniosku(c, x);
+  if (c.k === 'N8') {
+    if (x < d.dzis) return toast('Ten dzień już minął.');
+    return oknoNiepelnej(x);
+  }
   if (c.k !== 'S') {
     const el = okno(`<h3>${tydzien(x)} ${pelna(x)}</h3><p class="pod">${esc(nazwaKodu(c.k))}</p>${c.n ? '<p>' + esc(c.n) + '</p>' : ''}<button class="btn drugi" style="width:100%">Zamknij</button>`);
     $('button', el).onclick = zamknijOkno;
@@ -359,11 +373,16 @@ function klikKomorki(oid, x) {
 
 function oknoWniosku(x) {
   let prio = 1;
+  const lim = stan.dane.limity || {}, uz = stan.dane.mojePriorytety || {};
+  const zostalo = n => (lim[n] ? lim[n] - (uz[n] || 0) : null);
   const el = okno(`
     <h3>Wolne: ${tydzien(x)} ${pelna(x)}</h3>
     <p class="pod">Wniosek o wolne na tę służbę</p>
     ${stan.dane.poTerminie ? '<div class="info uwaga">Termin minął – wniosek zostanie oznaczony jako spóźniony.</div>' : ''}
-    <div class="wybor">${[1, 2, 3].map(n => `<button type="button" data-p="${n}" class="${n === 1 ? 'wybrany' : ''}"><b><span class="badge p-${n}">${n}</span></b>${PRIORYTETY[n]}</button>`).join('')}</div>
+    <div class="wybor">${[1, 2, 3].map(n => {
+      const z = zostalo(n);
+      return `<button type="button" data-p="${n}" class="${n === 1 ? 'wybrany' : ''}" ${z !== null && z <= 0 ? 'disabled' : ''}><b><span class="badge p-${n}">${n}</span></b>${PRIORYTETY[n]}${z !== null ? `<span class="limit">${z > 0 ? 'zostało ' + z + ' w miesiącu' : 'limit wykorzystany'}</span>` : ''}</button>`;
+    }).join('')}</div>
     <label class="pole">Komentarz (opcjonalnie)<textarea id="w-kom" rows="2" maxlength="300"></textarea></label>
     <div class="blad" id="w-blad"></div>
     <div class="rzad"><button class="btn drugi" id="w-anuluj">Anuluj</button><button class="btn rozciagnij" id="w-wyslij">Wyślij wniosek</button></div>`);
@@ -383,10 +402,33 @@ function oknoWniosku(x) {
   };
 }
 
+function oknoNiepelnej(x) {
+  const el = okno(`
+    <h3>Niepełna służba: ${tydzien(x)} ${pelna(x)}</h3>
+    <p class="pod">SECS zaplanował Ci tu tylko 8 h. Zgłoś, jak ją rozliczasz – administrator zatwierdzi.</p>
+    <div class="kody" style="grid-template-columns:1fr 1fr">
+      <button type="button" class="k-NS" data-r="NS">Cała służba<small>24 h, +16 h nadgodzin</small></button>
+      <button type="button" class="k-NU" data-r="NU">Urlop 8 h<small>1 dzień urlopu wypocz.</small></button>
+    </div>
+    <label class="pole">Komentarz (opcjonalnie)<textarea id="n-kom" rows="2" maxlength="300"></textarea></label>
+    <div class="blad" id="n-blad"></div>
+    <button class="btn drugi" id="n-anuluj" style="width:100%">Anuluj</button>`);
+  $('#n-anuluj', el).onclick = zamknijOkno;
+  $$('[data-r]', el).forEach(b => {
+    b.onclick = async () => {
+      const r = await wywolaj('zlozWniosek', { typ: 'n8', data: x, rodzaj: b.dataset.r, komentarz: $('#n-kom', el).value });
+      if (!r.ok) { $('#n-blad', el).textContent = r.error; return; }
+      zamknijOkno();
+      toast('Zgłoszone. Czeka na zatwierdzenie.');
+      wczytajMiesiac();
+    };
+  });
+}
+
 function oknoMojegoWniosku(c, x) {
   const opis = c.p === 'U'
     ? `Wniosek o dłuższe wolne: ${esc(nazwaRodzaju(c.rodz))}, ${krotka(c.od)}–${krotka(c.do)}`
-    : `Wniosek o wolne, ważność <span class="badge p-${c.p}">${c.p}</span> ${PRIORYTETY[c.p]}`;
+    : (c.p === 'N' ? `Niepełna służba – zgłoszone: ${esc(nazwaKodu(c.rodz))}` : `Wniosek o wolne, ważność <span class="badge p-${c.p}">${c.p}</span> ${PRIORYTETY[c.p]}`);
   const el = okno(`
     <h3>${tydzien(x)} ${pelna(x)}</h3>
     <p class="pod">${opis}</p>
@@ -454,7 +496,13 @@ function przyciskKodu(k, typ) {
 function oknoAdmina(o, x, c) {
   let h = `<h3>${esc(o.nazwa)}</h3>
     <p class="pod">${tydzien(x)} ${pelna(x)} · teraz: <b>${esc(nazwaKodu(c.k))}</b>${c.n ? ' · ' + esc(c.n) : ''}</p>`;
-  if (c.wid) {
+  if (c.wid && c.p === 'N') {
+    h += `<div class="info">Niepełna służba 8 h z SECS. Strażak zgłasza: <b>${esc(nazwaKodu(c.rodz))}</b>${c.kom ? '<br>„' + esc(c.kom) + '”' : ''}</div>
+      <div class="rzad" style="margin-bottom:8px"><button class="btn zielony rozciagnij" data-z="${esc(c.rodz)}">Zatwierdź: ${esc(KODY[c.rodz][0])}</button></div>`;
+  } else if (c.k === 'N8') {
+    h += `<div class="info uwaga">Niepełna służba: SECS zaplanował tylko 8 h. Rozstrzygnij, jak ją rozliczyć.</div>
+      <div class="kody" style="grid-template-columns:1fr 1fr">${przyciskKodu('NS', 'u')}${przyciskKodu('NU', 'u')}</div>`;
+  } else if (c.wid) {
     const opis = c.p === 'U'
       ? `Wniosek o dłuższe wolne (${esc(nazwaRodzaju(c.rodz))}) ${krotka(c.od)}–${krotka(c.do)}. Decyzja obejmie cały okres.`
       : `Wniosek o wolne, ważność <span class="badge p-${c.p}">${c.p}</span> ${PRIORYTETY[c.p]}`;
@@ -469,7 +517,7 @@ function oknoAdmina(o, x, c) {
   h += `<p class="cichy" style="margin:0 0 6px">${c.wid ? 'Albo wpisz w grafiku bez wniosku:' : 'Wpisz w grafiku:'}</p>
     <div class="kody">${KODY_ADMIN.map(k => przyciskKodu(k, 'u')).join('')}</div>
     <label class="pole">Notatka (opcjonalnie)<input id="a-notatka" maxlength="200" value="${esc(c.n || '')}"></label>
-    ${o.ja && c.k === 'S' && !c.wid && x >= stan.dane.dzis ? '<button class="btn drugi" id="a-moj" style="width:100%;margin-bottom:8px">Złóż własny wniosek o wolne</button>' : ''}
+    ${o.ja && (c.k === 'S' || c.k === 'N8') && !c.wid && x >= stan.dane.dzis ? `<button class="btn drugi" id="a-moj" style="width:100%;margin-bottom:8px">${c.k === 'N8' ? 'Zgłoś własne rozliczenie' : 'Złóż własny wniosek o wolne'}</button>` : ''}
     <div class="blad" id="a-blad"></div>
     <button class="btn drugi" id="a-zamknij" style="width:100%">Zamknij</button>`;
   const el = okno(h);
@@ -481,11 +529,11 @@ function oknoAdmina(o, x, c) {
     odswiezLicznik();
   };
   $('#a-zamknij', el).onclick = zamknijOkno;
-  if ($('#a-moj', el)) $('#a-moj', el).onclick = () => oknoWniosku(x);
+  if ($('#a-moj', el)) $('#a-moj', el).onclick = () => (c.k === 'N8' ? oknoNiepelnej(x) : oknoWniosku(x));
   $$('[data-z]', el).forEach(b => {
     b.onclick = async () => {
       const r = await wywolaj('decyzja', { id: c.wid, akcja: 'zatwierdz', kod: b.dataset.z });
-      po(r, 'Zatwierdzono jako ' + nazwaKodu(b.dataset.z) + '.');
+      po(r, 'Zatwierdzono: ' + nazwaKodu(b.dataset.z) + '.');
     };
   });
   if ($('#a-odrzuc', el)) {
@@ -506,6 +554,7 @@ function oknoAdmina(o, x, c) {
 async function widokMoje() {
   const u = stan.user;
   $('#tresc').innerHTML = `
+    <div class="karta" id="m-saldo"><h2>Mój urlop</h2><div class="cichy">Wczytuję…</div></div>
     <div class="karta">
       <div class="rzad" style="margin-bottom:4px"><h2 class="rozciagnij" style="margin:0">Moje wnioski</h2><button class="btn maly" id="m-urlop">+ Dłuższe wolne</button></div>
       <div id="m-lista" class="cichy">Wczytuję…</div>
@@ -534,6 +583,7 @@ async function widokMoje() {
     $('#p-blad').textContent = '';
     toast('PIN zmieniony.');
   };
+  wywolaj('mojeSaldo', {}).then(s => { if (stan.widok === 'moje') rysujSaldo(s); });
   const r = await wywolaj('mojeWnioski', {});
   if (stan.widok !== 'moje') return;
   const el = $('#m-lista');
@@ -564,7 +614,29 @@ async function widokMoje() {
   });
 }
 
+function rysujSaldo(r) {
+  const el = $('#m-saldo');
+  if (!el) return;
+  if (!r.ok) { el.innerHTML = '<h2>Mój urlop</h2><div class="info zle">' + esc(r.error) + '</div>'; return; }
+  let h = '<h2>Mój urlop</h2>';
+  r.lata.forEach(l => {
+    const kafle = PULE_UI.filter(p => l.salda[p[0]].pula !== null || l.salda[p[0]].uzyte || l.salda[p[0]].oczekuje).map(p => {
+      const s = l.salda[p[0]];
+      const sl = s.zostalo !== null ? Math.floor(s.zostalo / r.dniZaSluzbe) : null;
+      return `<div class="kafel">
+        <div class="cichy">${p[1]} ${l.rok}</div>
+        <div class="liczba">${s.zostalo !== null ? s.zostalo : '–'}<small> ${s.zostalo !== null ? 'dni' : ''}</small></div>
+        <div class="cichy">${s.pula !== null ? `z ${s.pula} · ${sl} ${sl === 1 ? 'służba' : sl > 1 && sl < 5 ? 'służby' : 'służb'}` : 'pula nieustawiona'}${s.uzyte ? ' · wykorzystane ' + s.uzyte : ''}${s.oczekuje ? ' · czeka ' + s.oczekuje : ''}</div>
+      </div>`;
+    });
+    h += kafle.length ? `<div class="kafle">${kafle.join('')}</div>` : `<p class="cichy">Na ${l.rok} administrator nie wpisał jeszcze puli urlopu.</p>`;
+  });
+  h += `<p class="cichy" style="margin:8px 0 0">Jedna służba 24 h = ${r.dniZaSluzbe} dni urlopu, urlop 8 h = 1 dzień.</p>`;
+  el.innerHTML = h;
+}
+
 function opisTerminu(w) {
+  if (w.typ === 'n8') return `${tydzien(w.od)} ${pelna(w.od)} · niepełna służba: ${esc(nazwaKodu(w.rodzaj))}`;
   if (w.typ === 'dzien') return `${tydzien(w.od)} ${pelna(w.od)} <span class="badge p-${w.priorytet}">${w.priorytet}</span>`;
   return `${krotka(w.od)}–${krotka(w.do)}.${w.do.slice(0, 4)} · ${esc(nazwaRodzaju(w.rodzaj))}`;
 }
@@ -591,7 +663,7 @@ async function widokWnioski() {
   let h = '';
   let grupa = null;
   r.wnioski.forEach(w => {
-    const g = stan.zakladka === 'oczekuje' ? (w.typ === 'dzien' ? `${tydzien(w.od)} ${pelna(w.od)}` : 'Dłuższe wolne od ' + pelna(w.od)) : null;
+    const g = stan.zakladka === 'oczekuje' ? (w.typ !== 'zakres' ? `${tydzien(w.od)} ${pelna(w.od)}` : 'Dłuższe wolne od ' + pelna(w.od)) : null;
     if (g && g !== grupa) {
       if (grupa !== null) h += '</div>';
       grupa = g;
@@ -642,14 +714,20 @@ function wierszWniosku(w) {
   const domyslny = w.typ === 'zakres' ? w.rodzaj : 'CW';
   let h = `<div class="wiersz"><div class="tresc">
     <div class="tytul">${esc(w.osoba)} ${w.typ === 'dzien' ? `<span class="badge p-${w.priorytet}">${w.priorytet}</span> <span class="cichy">${PRIORYTETY[w.priorytet]}</span>` : ''}</div>
-    ${stan.zakladka !== 'oczekuje' || w.typ === 'zakres' ? '<div>' + opisTerminu(w) + (w.sluzby ? ' · ' + w.sluzby + ' sł.' : '') + '</div>' : ''}
+    ${stan.zakladka !== 'oczekuje' || w.typ !== 'dzien' ? '<div>' + opisTerminu(w) + (w.sluzby ? ' · ' + w.sluzby + ' sł.' : '') + '</div>' : ''}
     <div style="margin:3px 0">${!oczek ? `<span class="chip ${w.status}">${STATUSY[w.status]}</span> ` : ''}${w.spozniony ? '<span class="chip spozniony">spóźniony</span> ' : ''}
       ${w.status === 'zatwierdzony' && w.kod ? '<span class="cichy">jako ' + esc(nazwaKodu(w.kod)) + '</span>' : ''}
       ${!oczek && w.decyzjaKto ? '<span class="cichy"> · ' + esc(w.decyzjaKto) + ', ' + esc(String(w.decyzjaKiedy).slice(0, 16)) + '</span>' : ''}</div>
     ${w.komentarz ? '<div class="cichy">„' + esc(w.komentarz) + '”</div>' : ''}
     ${w.status === 'odrzucony' && w.powod ? '<div class="cichy">Powód: ' + esc(w.powod) + '</div>' : ''}
     ${oczek && w.brakiPo && w.brakiPo.length ? '<div class="info zle" style="margin:6px 0 0">Po zatwierdzeniu zabraknie: ' + esc(w.brakiPo.join('; ')) + '</div>' : ''}
-    ${oczek ? `<div class="rzad" style="margin-top:8px">
+    ${oczek && w.typ === 'n8' ? `<div class="rzad" style="margin-top:8px">
+        <span class="cichy">Zgłasza: <b>${esc(nazwaKodu(w.rodzaj))}</b></span>
+        <select data-kod="${esc(w.id)}" class="ukryj"><option value="${esc(w.rodzaj)}" selected></option></select>
+        <button class="btn zielony maly" data-zatw="${esc(w.id)}">Zatwierdź</button>
+        <button class="btn czerwony maly" data-odrz="${esc(w.id)}">Odrzuć</button>
+      </div>` : ''}
+    ${oczek && w.typ !== 'n8' ? `<div class="rzad" style="margin-top:8px">
         <select data-kod="${esc(w.id)}" style="padding:8px;border:1px solid #c8ccd6;border-radius:8px;min-height:36px">${KODY_ZATW.map(k => `<option value="${k}" ${k === domyslny ? 'selected' : ''}>${esc(nazwaKodu(k))}</option>`).join('')}</select>
         <button class="btn zielony maly" data-zatw="${esc(w.id)}">Zatwierdź</button>
         <button class="btn czerwony maly" data-odrz="${esc(w.id)}">Odrzuć</button>
@@ -662,12 +740,15 @@ function wierszWniosku(w) {
 
 /* ---------- OSOBY (admin) ---------- */
 async function widokOsoby() {
+  if (stan.osobyZakladka === 'urlopy') return widokUrlopy();
   $('#tresc').innerHTML = `
+    <div class="zakladki"><button class="aktywny">Lista</button><button id="o-urlopy">Pule urlopów</button></div>
     <div class="karta">
       <div class="rzad" style="margin-bottom:4px"><h2 class="rozciagnij" style="margin:0">Osoby na zmianie</h2><button class="btn maly" id="o-dodaj">+ Dodaj osobę</button></div>
       <div id="o-lista" class="cichy">Wczytuję…</div>
     </div>`;
   $('#o-dodaj').onclick = () => oknoOsoby(null);
+  $('#o-urlopy').onclick = () => { stan.osobyZakladka = 'urlopy'; widokOsoby(); };
   const r = await wywolaj('osoby', {});
   if (stan.widok !== 'osoby') return;
   const el = $('#o-lista');
@@ -719,6 +800,47 @@ function oknoOsoby(o) {
   };
 }
 
+async function widokUrlopy() {
+  const rokTeraz = new Date().getFullYear();
+  stan.rokUrlopow = stan.rokUrlopow || rokTeraz;
+  $('#tresc').innerHTML = `
+    <div class="zakladki"><button id="o-lista">Lista</button><button class="aktywny">Pule urlopów</button></div>
+    <div class="karta">
+      <div class="rzad" style="margin-bottom:8px">
+        <h2 class="rozciagnij" style="margin:0">Pule urlopów (dni)</h2>
+        <select id="u-rok" style="padding:8px;border:1px solid #c8ccd6;border-radius:8px;min-height:36px">
+          ${[rokTeraz - 1, rokTeraz, rokTeraz + 1].map(r => `<option ${r === stan.rokUrlopow ? 'selected' : ''}>${r}</option>`).join('')}
+        </select>
+      </div>
+      <p class="cichy" style="margin-top:0">Przepisz pule z SECS. Pod polem: wykorzystane (zatwierdzone wpisy) i ile zostało. Puste pole = bez kontroli puli.</p>
+      <div id="u-tabela" class="cichy">Wczytuję…</div>
+    </div>`;
+  $('#o-lista').onclick = () => { stan.osobyZakladka = 'lista'; widokOsoby(); };
+  $('#u-rok').onchange = e => { stan.rokUrlopow = Number(e.target.value); widokUrlopy(); };
+  const r = await wywolaj('urlopy', { rok: stan.rokUrlopow });
+  if (stan.widok !== 'osoby') return;
+  const el = $('#u-tabela');
+  if (!r.ok) { el.innerHTML = `<div class="info zle">${esc(r.error)}</div>`; return; }
+  el.classList.remove('cichy');
+  el.innerHTML = `<div class="tabela-wrap" style="max-height:none"><table class="pule"><thead><tr><th class="osoba">Osoba</th>${PULE_UI.map(p => `<th>${p[0]}<span class="tyg">${p[1].toLowerCase()}</span></th>`).join('')}</tr></thead><tbody>
+    ${r.osoby.map(o => `<tr><td class="osoba">${esc(o.nazwa)}</td>${PULE_UI.map(p => {
+      const s = o.salda[p[0]];
+      return `<td><input data-o="${esc(o.id)}" data-p="${p[0]}" inputmode="decimal" value="${s.pula === null ? '' : s.pula}" maxlength="5">
+        <span class="stan">${s.uzyte || s.oczekuje || s.pula !== null ? `wyk. ${s.uzyte}${s.zostalo !== null ? ' · <b class="' + (s.zostalo < 0 ? 'minus' : '') + '">zost. ' + s.zostalo + '</b>' : ''}${s.oczekuje ? ' · czeka ' + s.oczekuje : ''}` : ''}</span></td>`;
+    }).join('')}</tr>`).join('')}
+    </tbody></table></div>
+    <div class="blad" id="u-blad"></div>
+    <button class="btn" id="u-zapisz">Zapisz pule na ${r.rok}</button>`;
+  $('#u-zapisz').onclick = async () => {
+    const pule = {};
+    $$('input[data-o]', el).forEach(i => { (pule[i.dataset.o] = pule[i.dataset.o] || {})[i.dataset.p] = i.value; });
+    const x = await wywolaj('zapiszUrlopy', { rok: r.rok, pule });
+    if (!x.ok) { $('#u-blad').textContent = x.error; return; }
+    toast(x.zmian ? 'Zapisano zmian: ' + x.zmian + '.' : 'Bez zmian.');
+    widokUrlopy();
+  };
+}
+
 async function nadajPin(o) {
   if (!confirm(`Nadać nowy PIN dla: ${o.nazwisko} ${o.imie}?${o.maPin ? ' Obecny PIN przestanie działać.' : ''}`)) return;
   const r = await wywolaj('nowyPin', { id: o.id });
@@ -740,6 +862,12 @@ async function widokUstawienia() {
   const u = r.ustawienia;
   const pole = (k, et, typ, uw) => `<label class="pole">${et}<input id="s-${k}" type="${typ}" value="${esc(u[k])}" ${typ === 'number' ? 'min="0" max="31" inputmode="numeric"' : ''}>${uw ? '<span style="font-size:12px">' + uw + '</span>' : ''}</label>`;
   $('#tresc').innerHTML = `
+    <div class="karta" id="imp">
+      <h2>Harmonogram z SECS</h2>
+      <p class="cichy" style="margin-top:0">Wczytaj PDF harmonogramu półrocznego pobrany z SECS. Plik jest czytany na tym urządzeniu – do arkusza trafiają tylko godziny. Białe kratki zostaną wpisane jako W (CW), samo „8” jako niepełna służba do ustalenia. Twoje ręczne wpisy i zatwierdzone wnioski zostaną bez zmian.</p>
+      <label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Wybierz plik PDF<input type="file" id="imp-plik" accept="application/pdf,.pdf" class="ukryj"></label>
+      <div id="imp-wynik"></div>
+    </div>
     <div class="karta">
       <h2>Ustawienia zmiany</h2>
       ${pole('kotwica', 'Dowolny dzień służby I zmiany', 'date', 'Od tej daty liczy się cykl 24/48 (co trzeci dzień).')}
@@ -756,6 +884,13 @@ async function widokUstawienia() {
         <div class="rozciagnij"></div>
       </div>
       <p class="cichy">Kierowcy i dowódcy ponad minimum liczą się jako ratownicy. Gdy ktoś ma funkcję DZ lub ZDZ, na każdej służbie musi być jeden z nich.</p>
+      <h2 style="margin-top:16px">Wnioski i urlopy</h2>
+      <div class="rzad">
+        <div class="rozciagnij">${pole('limit_p3', 'Limit „3” na miesiąc', 'number')}</div>
+        <div class="rozciagnij">${pole('limit_p2', 'Limit „2” na miesiąc', 'number')}</div>
+        <div class="rozciagnij">${pole('dni_za_sluzbe', 'Dni urlopu za służbę', 'number')}</div>
+      </div>
+      <p class="cichy">Limit 0 = bez limitu. Limit liczy wnioski oczekujące i zatwierdzone jednej osoby w jednym miesiącu.</p>
       <div class="blad" id="s-blad"></div>
       <button class="btn" id="s-zapisz">Zapisz ustawienia</button>
     </div>
@@ -763,6 +898,7 @@ async function widokUstawienia() {
       <div class="rzad"><h2 class="rozciagnij" style="margin:0">Dziennik zmian</h2><button class="btn drugi maly" id="s-dziennik">Pokaż</button></div>
       <div id="s-log"></div>
     </div>`;
+  $('#imp-plik').onchange = e => { if (e.target.files[0]) importujSecs(e.target.files[0], u.kotwica); e.target.value = ''; };
   $('#s-zapisz').onclick = async () => {
     const nowe = {};
     Object.keys(u).forEach(k => { if ($('#s-' + k)) nowe[k] = $('#s-' + k).value; });
@@ -780,6 +916,66 @@ async function widokUstawienia() {
         <div><b>${esc(w.akcja)}</b> · ${esc(w.obiekt)}</div>
         <div class="cichy">${esc(w.czas)} · ${esc(w.kto)}${w.przed || w.po ? ' · ' + esc(w.przed) + ' → ' + esc(w.po) : ''}</div>
       </div></div>`).join('') : '<p class="cichy">Pusto.</p>';
+  };
+}
+
+/* ---------- IMPORT Z SECS (admin) ---------- */
+function normTxt(s) {
+  return String(s || '').trim().toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+}
+
+function dopasujOsobe(nazwaPdf, osoby) {
+  const n = normTxt(nazwaPdf);
+  let t = osoby.filter(o => normTxt(o.nazwisko + ' ' + o.imie) === n || normTxt(o.imie + ' ' + o.nazwisko) === n);
+  if (t.length === 1) return t[0];
+  t = osoby.filter(o => normTxt(o.nazwisko) === n.split(' ')[0]);
+  return t.length === 1 ? t[0] : null;
+}
+
+async function importujSecs(plik, kotwica) {
+  const el = $('#imp-wynik');
+  el.innerHTML = '<p class="cichy">Czytam PDF…</p>';
+  if (typeof SECS === 'undefined') { el.innerHTML = '<div class="info zle">Brak pliku secs.js na stronie – wgraj go na GitHub.</div>'; return; }
+  let pdf;
+  try { pdf = await SECS.czytaj(plik); } catch (e) { el.innerHTML = `<div class="info zle">${esc(e.message)}</div>`; return; }
+  const ro = await wywolaj('osoby', {});
+  if (!ro.ok) { el.innerHTML = `<div class="info zle">${esc(ro.error)}</div>`; return; }
+  const aktywne = ro.osoby.filter(o => o.aktywna);
+  const dniSl = sluzbyWZakresie(pdf.od, pdf.do, kotwica);
+  const uzyte = {};
+  const wiersze = pdf.osoby.map(x => {
+    const o = dopasujOsobe(x.nazwa, aktywne);
+    let s = 0, cw = 0, n8 = 0;
+    dniSl.forEach(d => {
+      const nast = dodajDni(d, 1);
+      const p16 = (x.dni[d] || 0) > 0, k8 = nast > pdf.do ? p16 : (x.dni[nast] || 0) > 0;
+      if (p16) s++; else if (k8) n8++; else cw++;
+    });
+    if (o) uzyte[o.id] = true;
+    return { x, o, s, cw, n8 };
+  });
+  const brak = aktywne.filter(o => !uzyte[o.id]);
+  const ok = wiersze.filter(w => w.o);
+  let h = `<div class="info" style="margin-top:12px"><b>${esc(pdf.miesiace[0])} – ${esc(pdf.miesiace[pdf.miesiace.length - 1])}</b> · ${pdf.osoby.length} osób w pliku · ${dniSl.length} dni służby zmiany</div>`;
+  if (pdf.ostrzezenia.length) h += `<div class="info uwaga">${pdf.ostrzezenia.map(esc).join('<br>')}</div>`;
+  h += `<div class="tabela-wrap" style="max-height:none;margin-bottom:10px"><table class="pule"><thead><tr><th class="osoba">W pliku SECS</th><th>Osoba w aplikacji</th><th>Godziny</th><th>Służby</th><th>W</th><th>8?</th></tr></thead><tbody>
+    ${wiersze.map(w => `<tr><td class="osoba">${esc(w.x.nazwa)}</td><td style="text-align:left;padding:0 8px">${w.o ? esc(w.o.nazwisko + ' ' + w.o.imie) : '<span class="chip odrzucony">brak na liście – pominięta</span>'}</td><td>${w.x.suma}</td><td>${w.s}</td><td>${w.cw}</td><td>${w.n8 || ''}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  if (brak.length) h += `<div class="info uwaga">Nie ma w pliku: ${brak.map(o => esc((o.nazwisko + ' ' + o.imie).trim())).join(', ')}. Ich grafik zostaje bez zmian – uzupełnij go ręcznie.</div>`;
+  if (wiersze.some(w => !w.o)) h += `<p class="cichy">Osobę „brak na liście” dodaj w zakładce Osoby (nazwisko i imię jak w SECS) i wczytaj plik jeszcze raz.</p>`;
+  h += ok.length ? `<button class="btn zielony" id="imp-zapisz" style="width:100%">Zapisz harmonogram dla ${ok.length} osób</button>` : '';
+  el.innerHTML = h;
+  if (!ok.length) return;
+  $('#imp-zapisz').onclick = async () => {
+    if (!confirm(`Zapisać harmonogram ${pdf.od} – ${pdf.do} dla ${ok.length} osób?`)) return;
+    const b = $('#imp-zapisz');
+    b.disabled = true;
+    b.textContent = 'Zapisuję…';
+    const r = await wywolaj('importHarmonogram', { od: pdf.od, do: pdf.do, osoby: ok.map(w => ({ osobaId: w.o.id, dni: w.x.dni })) });
+    if (!r.ok) { b.disabled = false; b.textContent = 'Spróbuj ponownie'; toast(r.error); return; }
+    const w = r.wynik;
+    stan.dane = null;
+    el.innerHTML = `<div class="info" style="margin-top:12px"><b>Zapisano harmonogram.</b> Służby: ${w.sluzby}, wolne (W): ${w.cw}, niepełne do ustalenia: ${w.n8}.${w.zatwierdzone ? ' Wnioski zatwierdzone automatycznie: ' + w.zatwierdzone + '.' : ''}${w.zachowane ? ' Ręcznych wpisów pozostawionych bez zmian: ' + w.zachowane + '.' : ''}${w.poza ? ' Uwaga: ' + w.poza + ' kratek „16” poza cyklem zmiany – sprawdź datę w Ustawieniach.' : ''}</div>`;
   };
 }
 

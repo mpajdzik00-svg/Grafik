@@ -1,7 +1,7 @@
 // Pamięć podręczna aplikacji: strona działa i pokazuje ostatni grafik bez zasięgu.
 // Po każdej zmianie plików podnieś numer wersji, żeby telefony pobrały nowe pliki.
-const WERSJA = 'grafik-v1';
-const PLIKI = ['./', 'index.html', 'app.js', 'api.js', 'manifest.json', 'icon.png'];
+const WERSJA = 'grafik-v2';
+const PLIKI = ['./', 'index.html', 'app.js', 'api.js', 'secs.js', 'manifest.json', 'icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(WERSJA).then(c => c.addAll(PLIKI).catch(() => {})).then(() => self.skipWaiting()));

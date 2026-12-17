@@ -110,6 +110,25 @@
     .p-1 { background: var(--p1) !important; color: #3a3000 !important; }
     .p-2 { background: var(--p2) !important; color: #fff !important; }
     .p-3 { background: var(--p3) !important; color: #fff !important; }
+    .k-N8 { background: repeating-linear-gradient(135deg, #e3f3ea 0 6px, #fff 6px 12px); color: #1b4332; }
+    .k-NS { background: #81c995; color: #10331f; }
+    .k-NU { background: #ffb74d; color: #4a2800; }
+    .p-N { background: #fff8e1 !important; color: #5c4400 !important; outline: 2px dashed #f9a825; outline-offset: -3px; }
+    tr.suma td.niepewne { background: #fff3e0; color: #a85400; font-weight: 700; }
+    .wybor button .limit { display: block; font-size: 11px; color: var(--cichy); margin-top: 2px; }
+    .wybor button:disabled { opacity: .45; }
+    .kafle { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+    .kafel { border: 1px solid var(--linia); border-radius: 10px; padding: 10px 12px; }
+    .kafel .liczba { font-size: 28px; font-weight: 800; line-height: 1.1; margin: 2px 0; }
+    .kafel .liczba small { font-size: 14px; font-weight: 600; color: var(--cichy); }
+    table.pule { border-collapse: separate; border-spacing: 0; font-size: 13px; min-width: 100%; }
+    table.pule th, table.pule td { border-bottom: 1px solid var(--linia); padding: 4px 6px; text-align: center; vertical-align: middle; }
+    table.pule th { background: #f7f8fa; position: sticky; top: 0; }
+    table.pule th .tyg { display: block; font-weight: 400; color: var(--cichy); font-size: 11px; }
+    table.pule .osoba { text-align: left; white-space: nowrap; position: sticky; left: 0; background: var(--karta); padding: 8px; }
+    table.pule input { width: 56px; padding: 6px; border: 1px solid #c8ccd6; border-radius: 6px; text-align: center; font-size: 16px; }
+    table.pule .stan { display: block; font-size: 10.5px; color: var(--cichy); white-space: nowrap; margin-top: 2px; }
+    table.pule .minus { color: var(--akcent); }
     .p-U { background: #ffe0b2 !important; color: #8a4b00 !important; outline: 2px dashed var(--urlop); outline-offset: -3px; }
     td.k .sp { position: absolute; top: 1px; right: 3px; font-size: 10px; color: inherit; }
     td.k .nt { position: absolute; bottom: 1px; right: 3px; width: 5px; height: 5px; border-radius: 3px; background: currentColor; opacity: .7; }
@@ -175,6 +194,7 @@
   <div id="app"></div>
   <div id="toast"></div>
   <script src="api.js"></script>
+  <script src="secs.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
