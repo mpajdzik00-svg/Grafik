@@ -1,0 +1,13 @@
+{
+  "name": "Grafik I zmiany",
+  "short_name": "Grafik",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f3f6",
+  "theme_color": "#1f2a44",
+  "lang": "pl",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

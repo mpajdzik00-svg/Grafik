@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Grafik I zmiany</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1f2a44">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icon.png">
+  <style>
+    :root {
+      --tlo: #f2f3f6; --karta: #fff; --tekst: #1d2230; --cichy: #5d6475; --linia: #dde0e7;
+      --gora: #1f2a44; --akcent: #c62828; --ok: #2e7d32; --uwaga: #ef6c00;
+      --s: #b7e1cd; --w: #e53935; --ws: #b71c1c; --urlop: #fb8c00; --od: #00897b; --l4: #e3f2fd; --l4t: #1565c0;
+      --szk: #cfd8dc; --krew: #6a1b9a; --p1: #fdd835; --p2: #1e88e5; --p3: #8e24aa;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--tlo); color: var(--tekst);
+      font-size: 15px; line-height: 1.4; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .ukryj { display: none !important; }
+
+    /* Nagłówek i nawigacja */
+    header { background: var(--gora); color: #fff; padding: 10px 14px; padding-top: calc(10px + env(safe-area-inset-top));
+      display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 20; }
+    header h1 { font-size: 17px; margin: 0; flex: 1; font-weight: 600; }
+    header .kto { font-size: 13px; opacity: .85; text-align: right; }
+    header button { background: transparent; border: 1px solid rgba(255,255,255,.35); color: #fff; border-radius: 6px; padding: 5px 10px; font-size: 13px; }
+    nav { position: fixed; bottom: 0; left: 0; right: 0; background: var(--karta); border-top: 1px solid var(--linia);
+      display: flex; z-index: 20; padding-bottom: env(safe-area-inset-bottom); }
+    nav button { flex: 1; background: none; border: 0; padding: 8px 2px 7px; color: var(--cichy); font-size: 11.5px;
+      display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 56px; position: relative; }
+    nav button svg { width: 22px; height: 22px; }
+    nav button.aktywny { color: var(--akcent); font-weight: 600; }
+    nav .licznik { position: absolute; top: 4px; left: 54%; background: var(--akcent); color: #fff; border-radius: 9px;
+      font-size: 10.5px; padding: 0 5px; min-width: 17px; line-height: 17px; }
+    main { max-width: 1200px; margin: 0 auto; padding: 12px; }
+    #pasek { height: 3px; background: var(--akcent); position: fixed; top: 0; left: 0; width: 0; z-index: 50; transition: width .3s; }
+    #pasek.trwa { width: 70%; transition: width 4s cubic-bezier(.1,.7,.3,1); }
+
+    /* Karty i przyciski */
+    .karta { background: var(--karta); border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+    .karta h2 { font-size: 16px; margin: 0 0 10px; }
+    .btn { border: 0; border-radius: 8px; padding: 11px 14px; font-weight: 600; background: var(--gora); color: #fff; min-height: 44px; }
+    .btn.drugi { background: #e8eaf0; color: var(--tekst); }
+    .btn.czerwony { background: var(--akcent); }
+    .btn.zielony { background: var(--ok); }
+    .btn.maly { padding: 7px 10px; min-height: 36px; font-size: 14px; }
+    .btn:disabled { opacity: .5; }
+    .rzad { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .rzad .rozciagnij { flex: 1; }
+    label.pole { display: block; margin-bottom: 10px; font-size: 13px; color: var(--cichy); }
+    label.pole input, label.pole select, label.pole textarea { display: block; width: 100%; margin-top: 4px; padding: 10px;
+      border: 1px solid #c8ccd6; border-radius: 8px; background: #fff; color: var(--tekst); font-size: 16px; }
+    .info { background: #eef2fb; border-left: 4px solid var(--p2); padding: 9px 12px; border-radius: 6px; font-size: 14px; margin-bottom: 10px; }
+    .info.zle { background: #fdecea; border-color: var(--akcent); }
+    .info.uwaga { background: #fff3e0; border-color: var(--uwaga); }
+    .blad { color: var(--akcent); font-size: 14px; min-height: 20px; white-space: pre-line; }
+    .chip { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #e8eaf0; font-weight: 600; }
+    .chip.oczekuje { background: #fff3e0; color: #a85400; }
+    .chip.zatwierdzony { background: #e6f4ea; color: var(--ok); }
+    .chip.odrzucony { background: #fdecea; color: var(--akcent); }
+    .chip.anulowany { background: #eceff1; color: #607080; }
+    .chip.spozniony { background: #fdecea; color: var(--akcent); }
+    .cichy { color: var(--cichy); font-size: 13px; }
+
+    /* Logowanie */
+    .logowanie { max-width: 360px; margin: 8vh auto 0; }
+    .logowanie .znak { width: 56px; height: 56px; border-radius: 14px; background: var(--akcent); color: #fff; display: grid;
+      place-items: center; font-weight: 800; font-size: 22px; margin: 0 auto 12px; }
+    .logowanie h1 { text-align: center; font-size: 22px; margin: 0 0 4px; }
+    .logowanie p.pod { text-align: center; color: var(--cichy); margin: 0 0 20px; }
+
+    /* Grafik */
+    .naglowek-miesiaca { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .naglowek-miesiaca h2 { flex: 1; text-align: center; margin: 0; font-size: 19px; }
+    .naglowek-miesiaca button { width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--linia); background: var(--karta); font-size: 20px; }
+    .tabela-wrap { overflow: auto; max-height: calc(100vh - 250px); background: var(--karta); border-radius: 10px;
+      box-shadow: 0 1px 2px rgba(0,0,0,.06); -webkit-overflow-scrolling: touch; }
+    table.grafik { border-collapse: separate; border-spacing: 0; font-size: 13px; min-width: 100%; }
+    table.grafik th, table.grafik td { border-right: 1px solid var(--linia); border-bottom: 1px solid var(--linia); padding: 0; text-align: center; }
+    table.grafik thead th { position: sticky; top: 0; background: #f7f8fa; z-index: 3; padding: 5px 2px; font-weight: 600; min-width: 42px; }
+    table.grafik thead th .tyg { display: block; font-weight: 400; color: var(--cichy); font-size: 11px; }
+    table.grafik thead th.dzis { background: #fff4d6; }
+    table.grafik .osoba { position: sticky; left: 0; background: var(--karta); z-index: 2; text-align: left; padding: 0 8px;
+      min-width: 128px; max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 34px; }
+    table.grafik thead th.osoba { z-index: 4; background: #f7f8fa; }
+    table.grafik .osoba small { color: var(--cichy); font-size: 10.5px; margin-left: 4px; }
+    table.grafik tr.ja .osoba { background: #fff8e1; font-weight: 700; }
+    table.grafik tr.grupa td { background: #f7f8fa; text-align: left; font-size: 11px; color: var(--cichy); padding: 3px 8px;
+      font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+    table.grafik tr.grupa td:first-child { position: sticky; left: 0; }
+    td.k { height: 34px; min-width: 42px; font-weight: 600; font-size: 12.5px; position: relative; }
+    td.k.klik { cursor: pointer; }
+    td.k.klik:active { filter: brightness(.9); }
+    .k-S { background: var(--s); color: #1b4332; }
+    .k-W, .k-CW { background: var(--w); color: #fff; }
+    .k-WS { background: var(--ws); color: #fff; font-size: 10.5px !important; }
+    .k-UW, .k-UD, .k-UZ, .k-UO { background: var(--urlop); color: #fff; }
+    .k-OD { background: var(--od); color: #fff; }
+    .k-L4, .k-L4S { background: var(--l4); color: var(--l4t); }
+    .k-SZK { background: var(--szk); color: #37474f; }
+    .k-KRW { background: #fff; color: var(--krew); }
+    .k-DL { background: #bcaaa4; color: #3e2723; }
+    .k-IN { background: #e0e0e0; color: #424242; }
+    .p-1 { background: var(--p1) !important; color: #3a3000 !important; }
+    .p-2 { background: var(--p2) !important; color: #fff !important; }
+    .p-3 { background: var(--p3) !important; color: #fff !important; }
+    .p-U { background: #ffe0b2 !important; color: #8a4b00 !important; outline: 2px dashed var(--urlop); outline-offset: -3px; }
+    td.k .sp { position: absolute; top: 1px; right: 3px; font-size: 10px; color: inherit; }
+    td.k .nt { position: absolute; bottom: 1px; right: 3px; width: 5px; height: 5px; border-radius: 3px; background: currentColor; opacity: .7; }
+    tr.suma td { font-size: 12.5px; height: 28px; background: #fafbfc; }
+    tr.suma td.osoba { font-weight: 600; font-size: 12.5px; }
+    tr.suma td.brak { background: #fdecea; color: var(--akcent); font-weight: 700; }
+    tr.suma.pierwsza td { border-top: 2px solid #b9bfcc; }
+    .legenda { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; margin-top: 10px; color: var(--cichy); }
+    .legenda span.pr { display: inline-block; min-width: 22px; padding: 1px 4px; border-radius: 4px; text-align: center; font-weight: 700; margin-right: 4px; }
+
+    /* Listy */
+    .wiersz { display: flex; gap: 10px; align-items: flex-start; padding: 11px 0; border-bottom: 1px solid var(--linia); }
+    .wiersz:last-child { border-bottom: 0; }
+    .wiersz .tresc { flex: 1; min-width: 0; }
+    .wiersz .tytul { font-weight: 600; }
+    .zakladki { display: flex; gap: 6px; margin-bottom: 10px; }
+    .zakladki button { border: 1px solid var(--linia); background: var(--karta); border-radius: 18px; padding: 7px 14px; font-size: 14px; }
+    .zakladki button.aktywny { background: var(--gora); color: #fff; border-color: var(--gora); }
+    .badge { display: inline-block; min-width: 22px; text-align: center; border-radius: 5px; font-weight: 700; font-size: 12.5px; padding: 1px 5px; }
+
+    /* Okno */
+    .tlo-okna { position: fixed; inset: 0; background: rgba(15,20,35,.55); z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
+    .okno { background: var(--karta); width: 100%; max-width: 460px; border-radius: 16px 16px 0 0; padding: 18px 16px;
+      padding-bottom: calc(18px + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; }
+    @media (min-width: 600px) { .tlo-okna { align-items: center; } .okno { border-radius: 14px; } }
+    .okno h3 { margin: 0 0 4px; font-size: 18px; }
+    .okno .pod { color: var(--cichy); margin: 0 0 14px; font-size: 14px; }
+    .wybor { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .wybor button { border: 2px solid var(--linia); background: #fff; border-radius: 10px; padding: 10px 4px; font-size: 13px; min-height: 64px; }
+    .wybor button b { display: block; font-size: 20px; }
+    .wybor button.wybrany { border-color: var(--gora); background: #eef1f8; }
+    .kody { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+    .kody button { border: 0; border-radius: 8px; padding: 8px 2px; font-weight: 700; font-size: 13px; min-height: 48px; line-height: 1.15; }
+    .kody button.k-KRW { border: 1px solid #d1c4e9; }
+    .kody button small { display: block; font-weight: 400; font-size: 10.5px; opacity: .9; }
+    .pin-duzy { font-size: 40px; font-weight: 800; letter-spacing: .2em; text-align: center; margin: 10px 0; }
+    #toast { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+      background: #1d2230; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; z-index: 60; max-width: 90vw;
+      opacity: 0; transition: opacity .2s; pointer-events: none; }
+    #toast.widoczny { opacity: 1; }
+    .druk-tytul { display: none; }
+
+    @media print {
+      @page { size: A4 landscape; margin: 8mm; }
+      body { background: #fff; padding: 0; font-size: 10px; }
+      header, nav, .bez-druku, #toast, #pasek, .legenda { display: none !important; }
+      main { padding: 0; max-width: none; }
+      .druk-tytul { display: block; font-size: 15px; font-weight: 700; margin: 0 0 6px; }
+      .tabela-wrap { max-height: none; overflow: visible; box-shadow: none; }
+      table.grafik { font-size: 9.5px; width: 100%; }
+      table.grafik .osoba { position: static; min-width: 0; max-width: none; height: 15px; padding: 0 5px; }
+      table.grafik thead th { position: static; padding: 2px; }
+      table.grafik tr.grupa td { padding: 0 5px; font-size: 7.5px; }
+      td.k { height: 15px; min-width: 0; font-size: 9px; }
+      tr.suma td, tr.suma td.osoba { height: 14px; font-size: 9px; }
+      table.grafik { page-break-inside: avoid; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div id="pasek"></div>
+  <div id="app"></div>
+  <div id="toast"></div>
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
